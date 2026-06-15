@@ -1,0 +1,287 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Twit</title>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: #000; color: #e7e9ea; min-height: 100vh; }
+    .container { max-width: 600px; margin: 0 auto; border-left: 1px solid #2f3336; border-right: 1px solid #2f3336; min-height: 100vh; }
+    header { position: sticky; top: 0; background: rgba(0,0,0,0.85); backdrop-filter: blur(12px); border-bottom: 1px solid #2f3336; padding: 16px 20px; display: flex; align-items: center; justify-content: space-between; z-index: 10; }
+    header h1 { font-size: 20px; font-weight: 700; }
+    #auth-section { padding: 40px 20px; }
+    #auth-section h2 { font-size: 24px; font-weight: 700; margin-bottom: 8px; }
+    #auth-section p { color: #71767b; margin-bottom: 24px; font-size: 14px; }
+    .tabs { display: flex; gap: 0; margin-bottom: 24px; border-bottom: 1px solid #2f3336; }
+    .tab { flex: 1; padding: 14px; text-align: center; cursor: pointer; color: #71767b; font-weight: 600; font-size: 15px; border-bottom: 3px solid transparent; transition: color 0.2s; }
+    .tab.active { color: #e7e9ea; border-bottom-color: #1d9bf0; }
+    .form-group { margin-bottom: 16px; }
+    label { display: block; font-size: 14px; color: #71767b; margin-bottom: 6px; }
+    input[type="email"], input[type="password"], input[type="text"], textarea {
+      width: 100%; background: transparent; border: 1px solid #2f3336; border-radius: 4px;
+      color: #e7e9ea; padding: 12px 14px; font-size: 15px; outline: none; transition: border-color 0.2s;
+      font-family: inherit;
+    }
+    input:focus, textarea:focus { border-color: #1d9bf0; }
+    .btn { display: inline-block; padding: 12px 24px; border-radius: 9999px; font-size: 15px; font-weight: 700; cursor: pointer; border: none; transition: opacity 0.2s; }
+    .btn-primary { background: #1d9bf0; color: #fff; width: 100%; }
+    .btn-primary:hover { opacity: 0.9; }
+    .btn-outline { background: transparent; color: #e7e9ea; border: 1px solid #536471; }
+    .btn-sm { padding: 6px 16px; font-size: 14px; }
+    .btn-danger { background: transparent; color: #f4212e; border: 1px solid #f4212e; }
+    .error { color: #f4212e; font-size: 14px; margin-top: 8px; }
+    #feed-section { display: none; }
+    .compose { padding: 16px 20px; border-bottom: 1px solid #2f3336; }
+    .compose-inner { display: flex; gap: 12px; }
+    .avatar { width: 40px; height: 40px; border-radius: 50%; background: #1d9bf0; display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 16px; flex-shrink: 0; }
+    .compose-right { flex: 1; }
+    .compose-right textarea { border: none; resize: none; font-size: 18px; min-height: 80px; padding: 8px 0; }
+    .compose-footer { display: flex; justify-content: space-between; align-items: center; margin-top: 8px; border-top: 1px solid #2f3336; padding-top: 10px; }
+    .char-count { font-size: 14px; color: #71767b; }
+    .char-count.warn { color: #ffd400; }
+    .char-count.error { color: #f4212e; }
+    .post { padding: 16px 20px; border-bottom: 1px solid #2f3336; display: flex; gap: 12px; }
+    .post-content { flex: 1; }
+    .post-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 4px; }
+    .post-username { font-weight: 700; font-size: 15px; }
+    .post-time { color: #71767b; font-size: 14px; }
+    .post-text { font-size: 15px; line-height: 1.5; white-space: pre-wrap; word-break: break-word; }
+    .loading { text-align: center; padding: 40px; color: #71767b; }
+    .empty { text-align: center; padding: 60px 20px; color: #71767b; }
+    .user-info { display: flex; align-items: center; gap: 10px; }
+    .user-info span { font-weight: 600; font-size: 15px; }
+  </style>
+</head>
+<body>
+<div class="container">
+  <header>
+    <h1>𝕏</h1>
+    <div id="header-user" style="display:none;" class="user-info">
+      <span id="header-username"></span>
+      <button class="btn btn-outline btn-sm" onclick="signOut()">ログアウト</button>
+    </div>
+  </header>
+
+  <!-- 認証フォーム -->
+  <div id="auth-section">
+    <h2>今すぐ始めよう</h2>
+    <p>アカウントを作成してつぶやきを投稿しよう</p>
+    <div class="tabs">
+      <div class="tab active" onclick="switchTab('login')">ログイン</div>
+      <div class="tab" onclick="switchTab('signup')">新規登録</div>
+    </div>
+
+    <!-- ログインフォーム -->
+    <div id="login-form">
+      <div class="form-group">
+        <label>メールアドレス</label>
+        <input type="email" id="login-email" placeholder="example@email.com">
+      </div>
+      <div class="form-group">
+        <label>パスワード</label>
+        <input type="password" id="login-password" placeholder="パスワード">
+      </div>
+      <p id="login-error" class="error"></p>
+      <button class="btn btn-primary" onclick="signIn()">ログイン</button>
+    </div>
+
+    <!-- 新規登録フォーム -->
+    <div id="signup-form" style="display:none;">
+      <div class="form-group">
+        <label>ユーザー名</label>
+        <input type="text" id="signup-username" placeholder="username（英数字・アンダースコア）">
+      </div>
+      <div class="form-group">
+        <label>メールアドレス</label>
+        <input type="email" id="signup-email" placeholder="example@email.com">
+      </div>
+      <div class="form-group">
+        <label>パスワード（6文字以上）</label>
+        <input type="password" id="signup-password" placeholder="パスワード">
+      </div>
+      <p id="signup-error" class="error"></p>
+      <button class="btn btn-primary" onclick="signUp()">アカウント作成</button>
+    </div>
+  </div>
+
+  <!-- フィード -->
+  <div id="feed-section">
+    <div class="compose">
+      <div class="compose-inner">
+        <div class="avatar" id="compose-avatar"></div>
+        <div class="compose-right">
+          <textarea id="post-content" placeholder="いまどうしてる？" maxlength="280" oninput="updateCharCount()"></textarea>
+          <div class="compose-footer">
+            <span class="char-count" id="char-count">280</span>
+            <button class="btn btn-primary btn-sm" onclick="createPost()" style="width:auto;">投稿する</button>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div id="posts-container"><div class="loading">読み込み中...</div></div>
+  </div>
+</div>
+
+<script>
+const SUPABASE_URL = 'https://ugzhfkydttlwgzwkbisl.supabase.co';
+const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InVnemhma3lkdHRsd2d6d2tiaXNsIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODE1MDMwNjksImV4cCI6MjA5NzA3OTA2OX0.HiRaDLQIS_N9yLCsqwLniWESfeAY0hM0E61pQ8FrDlw';
+
+const { createClient } = supabase;
+const db = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+let currentUser = null;
+let currentProfile = null;
+
+// 初期化
+db.auth.onAuthStateChange(async (event, session) => {
+  if (session?.user) {
+    currentUser = session.user;
+    await loadProfile();
+    showFeed();
+  } else {
+    currentUser = null;
+    currentProfile = null;
+    showAuth();
+  }
+});
+
+function switchTab(tab) {
+  document.querySelectorAll('.tab').forEach((t, i) => t.classList.toggle('active', (i === 0) === (tab === 'login')));
+  document.getElementById('login-form').style.display = tab === 'login' ? '' : 'none';
+  document.getElementById('signup-form').style.display = tab === 'signup' ? '' : 'none';
+}
+
+async function signIn() {
+  const email = document.getElementById('login-email').value.trim();
+  const password = document.getElementById('login-password').value;
+  const errEl = document.getElementById('login-error');
+  errEl.textContent = '';
+  const { error } = await db.auth.signInWithPassword({ email, password });
+  if (error) errEl.textContent = 'ログインに失敗しました: ' + error.message;
+}
+
+async function signUp() {
+  const username = document.getElementById('signup-username').value.trim();
+  const email = document.getElementById('signup-email').value.trim();
+  const password = document.getElementById('signup-password').value;
+  const errEl = document.getElementById('signup-error');
+  errEl.textContent = '';
+
+  if (!/^[a-zA-Z0-9_]{3,20}$/.test(username)) {
+    errEl.textContent = 'ユーザー名は英数字・アンダースコア3〜20文字で入力してください';
+    return;
+  }
+
+  const { data, error } = await db.auth.signUp({ email, password });
+  if (error) { errEl.textContent = error.message; return; }
+
+  if (data.user) {
+    const { error: profileError } = await db.from('profiles').insert({ id: data.user.id, username });
+    if (profileError) {
+      errEl.textContent = 'ユーザー名が既に使われているか、エラーが発生しました';
+      await db.auth.signOut();
+    }
+  }
+}
+
+async function signOut() {
+  await db.auth.signOut();
+}
+
+async function loadProfile() {
+  const { data } = await db.from('profiles').select('*').eq('id', currentUser.id).single();
+  currentProfile = data;
+}
+
+function showAuth() {
+  document.getElementById('auth-section').style.display = '';
+  document.getElementById('feed-section').style.display = 'none';
+  document.getElementById('header-user').style.display = 'none';
+}
+
+function showFeed() {
+  document.getElementById('auth-section').style.display = 'none';
+  document.getElementById('feed-section').style.display = '';
+  const username = currentProfile?.username || currentUser.email;
+  document.getElementById('header-username').textContent = '@' + username;
+  document.getElementById('header-user').style.display = '';
+  document.getElementById('compose-avatar').textContent = username[0].toUpperCase();
+  loadPosts();
+}
+
+async function loadPosts() {
+  const container = document.getElementById('posts-container');
+  const { data: posts, error } = await db
+    .from('posts')
+    .select('*, profiles(username)')
+    .order('created_at', { ascending: false })
+    .limit(50);
+
+  if (error) { container.innerHTML = '<div class="empty">読み込みエラーが発生しました</div>'; return; }
+  if (!posts.length) { container.innerHTML = '<div class="empty">まだ投稿がありません。最初のつぶやきをしてみましょう！</div>'; return; }
+
+  container.innerHTML = posts.map(post => {
+    const username = post.profiles?.username || '不明';
+    const isOwn = post.user_id === currentUser?.id;
+    const time = formatTime(post.created_at);
+    return `
+      <div class="post">
+        <div class="avatar">${username[0].toUpperCase()}</div>
+        <div class="post-content">
+          <div class="post-header">
+            <span class="post-username">@${username}</span>
+            <div style="display:flex;align-items:center;gap:8px;">
+              <span class="post-time">${time}</span>
+              ${isOwn ? `<button class="btn btn-danger btn-sm" onclick="deletePost('${post.id}')">削除</button>` : ''}
+            </div>
+          </div>
+          <div class="post-text">${escapeHtml(post.content)}</div>
+        </div>
+      </div>`;
+  }).join('');
+}
+
+async function createPost() {
+  const content = document.getElementById('post-content').value.trim();
+  if (!content || content.length > 280) return;
+
+  const { error } = await db.from('posts').insert({ user_id: currentUser.id, content });
+  if (!error) {
+    document.getElementById('post-content').value = '';
+    updateCharCount();
+    loadPosts();
+  }
+}
+
+async function deletePost(id) {
+  if (!confirm('この投稿を削除しますか？')) return;
+  await db.from('posts').delete().eq('id', id);
+  loadPosts();
+}
+
+function updateCharCount() {
+  const len = document.getElementById('post-content').value.length;
+  const remaining = 280 - len;
+  const el = document.getElementById('char-count');
+  el.textContent = remaining;
+  el.className = 'char-count' + (remaining <= 0 ? ' error' : remaining <= 20 ? ' warn' : '');
+}
+
+function formatTime(iso) {
+  const d = new Date(iso);
+  const now = new Date();
+  const diff = (now - d) / 1000;
+  if (diff < 60) return `${Math.floor(diff)}秒前`;
+  if (diff < 3600) return `${Math.floor(diff / 60)}分前`;
+  if (diff < 86400) return `${Math.floor(diff / 3600)}時間前`;
+  return `${d.getMonth() + 1}月${d.getDate()}日`;
+}
+
+function escapeHtml(str) {
+  return str.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+</script>
+</body>
+</html>
